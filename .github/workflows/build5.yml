@@ -26,7 +26,6 @@ jobs:
           pmbootstrap config device samsung-chagallwifi
           pmbootstrap config ui phosh
           pmbootstrap config service_manager default
-          pmbootstrap config nonfree_firmware True
           pmbootstrap config timezone Europe/Istanbul
           pmbootstrap config hostname chagallwifi
           pmbootstrap config user user
@@ -40,7 +39,7 @@ jobs:
           pmbootstrap -y install --android-recovery-zip
           pmbootstrap export
 
-      - name: Package for Brokkr & Odin (.tar.md5)
+      - name: Package for Odin (.tar.md5)
         run: |
           mkdir -p out
           cp -Lv /tmp/postmarketOS-export/* out/ || true
@@ -66,18 +65,18 @@ jobs:
             cp -f "$ROOT_SRC" system.img
           fi
 
-          tar -H ustar -c boot.img system.img > nura-chagallwifi-brokkr.tar
-          md5sum -t nura-chagallwifi-brokkr.tar >> nura-chagallwifi-brokkr.tar
-          mv nura-chagallwifi-brokkr.tar nura-chagallwifi-brokkr.tar.md5
+          tar -H ustar -c boot.img system.img > nura-chagallwifi-odin.tar
+          md5sum -t nura-chagallwifi-odin.tar >> nura-chagallwifi-odin.tar
+          mv nura-chagallwifi-odin.tar nura-chagallwifi-odin.tar.md5
 
           mkdir -p final_upload
-          mv nura-chagallwifi-brokkr.tar.md5 boot.img system.img final_upload/
+          mv nura-chagallwifi-odin.tar.md5 boot.img system.img final_upload/
           find . -maxdepth 1 -type f -name "*.zip" -exec mv {} final_upload/ \; || true
           ls -lh final_upload/
 
-      - name: Upload ready-to-flash files
+      - name: Upload ready-to-flash Odin files
         uses: actions/upload-artifact@v4
         with:
-          name: Nura-TabS-10.5-Brokkr-Package
+          name: Nura-TabS-10.5-Odin-Package
           path: out/final_upload/*
           
