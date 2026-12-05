@@ -1,0 +1,91 @@
+name: Build Nura Samsung Tab S 10.5 (chagallwifi)
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install required packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git openssl android-sdk-libsparse-utils wget file python3 zip
+
+      - name: Clone official Nura pmbootstrap
+        run: |
+          G_URL=$(echo "aHR0cHM6Ly9naXRsYWIubnVyYS5lY28vbnVyYQ==" | base64 -d)
+          mkdir -p ~/.local/bin
+          git clone --depth=1 "${G_URL}/pmbootstrap.git" ~/pmbootstrap
+          ln -sf ~/pmbootstrap/pmbootstrap.py ~/.local/bin/pmbootstrap
+          ~/.local/bin/pmbootstrap --version
+
+      - name: Official pmbootstrap init & config
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          # Resmi init komutuyla work klasörünü, version=9 dosyasını ve Nura pmaports'u otomatik kurar
+          yes "" | pmbootstrap init
+
+          # Samsung Tab S 10.5 Wi-Fi (chagallwifi) ayarlarını resmi komutlarla yazar
+          pmbootstrap config device samsung-chagallwifi
+          pmbootstrap config ui phosh
+          pmbootstrap config systemd default
+          pmbootstrap config nonfree_firmware True
+          pmbootstrap config timezone Europe/Istanbul
+          pmbootstrap config hostname chagallwifi
+          pmbootstrap config user user
+          pmbootstrap config jobs 4
+          pmbootstrap status
+
+      - name: Build rootfs, boot & recovery zip
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          # Hem normal Odin/Brokkr imajlarını hem de yedek TWRP zip dosyasını üretir
+          pmbootstrap -y install --no-fde --password 147147
+          pmbootstrap -y install --android-recovery-zip
+          pmbootstrap export
+
+      - name: Package for Brokkr & Odin (.tar.md5)
+        run: |
+          mkdir -p out
+          cp -Lv /tmp/postmarketOS-export/* out/ || true
+          cd out
+          ls -lh
+
+          # 1. boot.img dosyasını bul ve hazırla
+          BOOT_SRC=$(find . -maxdepth 1 -type f -name "boot.img*" | head -n 1)
+          if [ -z "$BOOT_SRC" ]; then
+            echo "HATA: boot.img bulunamadi!" >&2
+            exit 1
+          fi
+          cp -f "$BOOT_SRC" boot.img
+
+          # 2. samsung-chagallwifi.img dosyasını bul ve Brokkr için ham system.img yap
+          ROOT_SRC=$(find . -maxdepth 1 -type f -name "samsung-chagallwifi.img*" ! -name "*boot*" | head -n 1)
+          if [ -z "$ROOT_SRC" ]; then
+            echo "HATA: rootfs imaji bulunamadi!" >&2
+            exit 1
+          fi
+
+          if file "$ROOT_SRC" | grep -qi "Android sparse image"; then
+            simg2img "$ROOT_SRC" system.img
+          else
+            cp -f "$ROOT_SRC" system.img
+          fi
+
+          # 3. Resmi Odin / Brokkr standardında kısa dosya adıyla .tar.md5 oluştur
+          tar -H ustar -c boot.img system.img > nura-chagallwifi-brokkr.tar
+          md5sum -t nura-chagallwifi-brokkr.tar >> nura-chagallwifi-brokkr.tar
+          mv nura-chagallwifi-brokkr.tar nura-chagallwifi-brokkr.tar.md5
+
+          # Yedek TWRP zip varsa koru, gereksiz kopyaları temizle
+          mkdir -p final_upload
+          mv nura-chagallwifi-brokkr.tar.md5 boot.img system.img final_upload/
+          find . -maxdepth 1 -type f -name "*.zip" -exec mv {} final_upload/ \; || true
+          ls -lh final_upload/
+
+      - name: Upload ready-to-flash files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nura-TabS-10.5-Brokkr-Package
+          path: out/final_upload/*
+          
