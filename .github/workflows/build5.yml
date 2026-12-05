@@ -32,11 +32,10 @@ jobs:
           pmbootstrap config jobs 4
           pmbootstrap status
 
-      - name: Build rootfs, boot & recovery zip
+      - name: Build rootfs & boot image
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           pmbootstrap -y install --no-fde --password 147147
-          pmbootstrap -y install --android-recovery-zip
           pmbootstrap export
 
       - name: Package for Odin (.tar.md5)
@@ -71,7 +70,6 @@ jobs:
 
           mkdir -p final_upload
           mv nura-chagallwifi-odin.tar.md5 boot.img system.img final_upload/
-          find . -maxdepth 1 -type f -name "*.zip" -exec mv {} final_upload/ \; || true
           ls -lh final_upload/
 
       - name: Upload ready-to-flash Odin files
