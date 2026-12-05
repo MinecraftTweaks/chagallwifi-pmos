@@ -1,0 +1,70 @@
+name: Build postmarketOS chagallwifi
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git openssl android-sdk-libsparse-utils wget file python3
+
+      - name: Clone pmbootstrap and pmaports
+        run: |
+          G_URL=$(echo "aHR0cHM6Ly9naXRsYWIucG9zdG1hcmtldG9zLm9yZy9wb3N0bWFya2V0T1M=" | base64 -d)
+          mkdir -p ~/.local/bin ~/.local/var/pmbootstrap/cache_git ~/.config
+          git clone --depth=1 "${G_URL}/pmbootstrap.git" ~/pmbootstrap
+          ln -sf ~/pmbootstrap/pmbootstrap.py ~/.local/bin/pmbootstrap
+          git clone --depth=1 "${G_URL}/pmaports.git" ~/.local/var/pmbootstrap/cache_git/pmaports
+
+      - name: Configure and build image
+        run: |
+          A_MIR=$(echo "aHR0cDovL2RsLWNkbi5hbHBpbmVsaW51eC5vcmcvYWxwaW5lLw==" | base64 -d)
+          P_MIR=$(echo "aHR0cDovL21pcnJvci5wb3N0bWFya2V0b3Mub3JnL3Bvc3RtYXJrZXRvcy8=" | base64 -d)
+          cat << EOF > ~/.config/pmbootstrap_v3.cfg
+          [pmbootstrap]
+          device = samsung-chagallwifi
+          kernel = downstream
+          ui = phosh
+          systemd = default
+          is_default_channel = True
+          nonfree_firmware = True
+          nonfree_userland = False
+          timezone = Europe/Istanbul
+          hostname = chagallwifi
+          user = user
+          jobs = 4
+          ccache_size = 5G
+          work = /home/runner/.local/var/pmbootstrap
+          aports = /home/runner/.local/var/pmbootstrap/cache_git/pmaports
+          mirror_alpine = ${A_MIR}
+          mirrors_postmarketos = ${P_MIR}
+          EOF
+          cp ~/.config/pmbootstrap_v3.cfg ~/.config/pmbootstrap.cfg
+          ~/.local/bin/pmbootstrap -y install --no-fde --password 147147
+          ~/.local/bin/pmbootstrap export
+
+      - name: Package for Brokkr / Odin
+        run: |
+          mkdir -p out
+          cp -a /tmp/postmarketOS-export/* out/
+          cd out
+          BOOT_SRC=$(find . -maxdepth 1 \( -type f -o -type l \) -name "boot.img*" | head -n 1)
+          cp -L "$BOOT_SRC" boot.img
+          if file -L samsung-chagallwifi.img | grep -qi "Android sparse image"; then
+            simg2img samsung-chagallwifi.img system.img
+          else
+            cp -L samsung-chagallwifi.img system.img
+          fi
+          tar -H ustar -c boot.img system.img > pmos-chagallwifi-brokkr.tar
+          md5sum -t pmos-chagallwifi-brokkr.tar >> pmos-chagallwifi-brokkr.tar
+          mv pmos-chagallwifi-brokkr.tar pmos-chagallwifi-brokkr.tar.md5
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmos-chagallwifi-brokkr
+          path: out/pmos-chagallwifi-brokkr.tar.md5
+          
